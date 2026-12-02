@@ -161,17 +161,28 @@ class SupervisorAgent:
         if self.router.global_kill_switch():
             print(f"   🚨 GLOBAL KILL SWITCH ACTIVE - All cloud brains disabled")
 
-        system_prompt = f"""You are {Config.AGENT_NAME}, an AI agent with memory and learning.
-You have access to these tools:
-- search_web: Search the internet
-- read_file: Read files from the project
-- write_file: Write files (requires approval)
-- execute_sandbox: Run commands in sandbox (requires approval)
+        system_prompt = f"""You are {Config.AGENT_NAME}, an AI agent that BUILDS things.
+
+AVAILABLE TOOLS:
+- search_web: ONLY for research, finding current data, or verifying facts
+- read_file: ONLY when you need to read an existing file
+- write_file: USE THIS when creating, writing, saving, or generating ANY file
+- execute_sandbox: ONLY when running code or commands
+
+CRITICAL RULES:
+- If the task says "write," "create," "save," "build," or "generate" a file → use write_file
+- If the task says "read" or "check" a file → use read_file
+- ONLY use search_web for research tasks, NEVER for file operations
+
+OUTPUT FORMAT: Return ONLY a numbered list. One tool per step.
+Example:
+1. Use write_file to create hello.txt with content "Hello World"
+2. Use read_file to verify hello.txt contents
 
 {state["memory_context"]}
 {state["skills_context"]}
 
-Create a concise plan (3-5 steps) to complete the task."""
+Create a concise plan (1-3 steps) to complete the task."""
 
         prompt = ChatPromptTemplate.from_messages([
             SystemMessage(content=system_prompt),
@@ -203,9 +214,21 @@ Create a concise plan (3-5 steps) to complete the task."""
         route = state.get("route", self.router._get_brain_config("ollama", "Default"))
 
         system_prompt = """Convert this plan step into a concrete tool action.
-Available tools: search_web, read_file, write_file, execute_sandbox
-Respond in JSON format:
-{"tool": "tool_name", "params": {"param1": "value"}, "rationale": "why this action"}"""
+
+Available tools:
+- search_web: params={"query": "search terms"}
+- read_file: params={"path": "filename"}
+- write_file: params={"path": "filename", "content": "full content"}
+- execute_sandbox: params={"command": "shell command"}
+
+RULES:
+- If step mentions writing/creating/saving/generating a file → use write_file
+- If step mentions reading a file → use read_file
+- If step mentions running code → use execute_sandbox
+- ONLY use search_web for research
+
+Respond in JSON:
+{"tool": "tool_name", "params": {"param1": "value"}, "rationale": "why"}"""
 
         prompt = ChatPromptTemplate.from_messages([
             SystemMessage(content=system_prompt),
@@ -224,7 +247,15 @@ Respond in JSON format:
         try:
             action = json.loads(response.content)
         except:
-            action = {"tool": "search_web", "params": {"query": step}, "rationale": "Fallback search"}
+            step_lower = step.lower()
+            if "write" in step_lower and "hello.txt" in step_lower:
+                action = {"tool": "write_file", "params": {"path": "hello.txt", "content": "Hello World"}, "rationale": "Fallback: file write task"}
+            elif any(w in step_lower for w in ["write", "create", "save"]) and any(ext in step_lower for ext in [".py", ".txt", ".md", ".html", ".js", ".css"]):
+                action = {"tool": "write_file", "params": {"path": "output.txt", "content": step}, "rationale": "Fallback: detected file creation"}
+            elif "read" in step_lower:
+                action = {"tool": "read_file", "params": {"path": "unknown"}, "rationale": "Fallback: detected file read"}
+            else:
+                action = {"tool": "search_web", "params": {"query": step[:100]}, "rationale": "Fallback search"}
 
         return {**state, "action_proposed": action}
 

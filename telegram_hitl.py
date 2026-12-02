@@ -42,7 +42,7 @@ Reply with:
     payload = {
         "chat_id": chat_id,
         "text": message,
-        "parse_mode": "Markdown"
+        "parse_mode": "HTML"
     }
     
     try:
@@ -110,7 +110,7 @@ def send_confirmation(message_text):
     payload = {
         "chat_id": chat_id,
         "text": message_text,
-        "parse_mode": "Markdown"
+        "parse_mode": "HTML"
     }
     try:
         requests.post(url, json=payload, timeout=10)
@@ -129,7 +129,7 @@ def send_status_update(message_text):
     payload = {
         "chat_id": chat_id,
         "text": message_text,
-        "parse_mode": "Markdown"
+        "parse_mode": "HTML"
     }
     try:
         requests.post(url, json=payload, timeout=10)
